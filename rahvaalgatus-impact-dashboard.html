@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citizens’ initiatives in Estonia: impact scorecard</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14212b;--mute:#5d6b78;--line:#dbe1e6;--teal:#1f7580;--deep:#0b4f5a;--est:#a85b00;--gap:#8a96a1;--font:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0f171d;--card:#17222a;--ink:#e8eef2;--mute:#97a6b2;--line:#2a3944;--teal:#62b3bb;--deep:#9bd5db;--est:#e0a040;--gap:#7d8b96}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--font)}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 40px}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.15;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+h2{font-size:20px;margin:0;font-weight:800}
+h3{font-size:15px;margin:0;font-weight:600;line-height:1.3}
+.sub{color:var(--mute);margin:0 0 18px;max-width:64ch}
+.banner{border:1px solid var(--est);color:var(--est);background:var(--card);padding:8px 12px;border-radius:6px;margin-bottom:14px;font-size:13px}
+.banner[hidden]{display:none}
+.dim{border-left:3px solid var(--teal);padding-left:16px;margin-bottom:28px}
+.dim>p{margin:2px 0 12px;color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px}
+.ind{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ind header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.badge{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap;border:1px solid}
+.live .badge{background:var(--deep);color:var(--card);border-color:var(--deep)}
+.est .badge{color:var(--est);border-color:var(--est)}
+.src{margin:auto 0 0;font-size:12px;color:var(--mute);max-width:60ch}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+.big small{font-size:13px;font-weight:400;color:var(--mute);margin-left:6px}
+.hb{display:grid;grid-template-columns:130px 1fr 44px;align-items:center;gap:8px;font-size:13px;margin:3px 0}
+.hb i{display:block;height:12px;border-radius:3px;background:var(--teal);min-width:2px}
+.est .hb i{background:var(--est)}
+.hb em{font-style:normal;text-align:right;color:var(--mute)}
+.vb{display:flex;align-items:flex-end;gap:4px;height:120px;border-bottom:1px solid var(--line)}
+.vb div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--mute)}
+.vb div i{display:block;width:100%;background:var(--teal);border-radius:2px 2px 0 0;min-height:2px;margin-top:2px}
+.est .vb div i{background:var(--est)}
+.vl{display:flex;gap:4px;font-size:11px;color:var(--mute);margin-top:3px}
+.vl span{flex:1;text-align:center}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600}
+summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+footer{color:var(--mute);font-size:12px;margin-top:14px;max-width:80ch}
+@media (max-width:480px){.hb{grid-template-columns:100px 1fr 40px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Citizens’ initiatives in Estonia: impact scorecard</h1>
+  <p class="sub">Organised around four evaluation dimensions for citizens’ initiative systems: usage, representation, process and experience, and outcomes and impact. Each indicator says where its data comes from.</p>
+  <div id="banner" class="banner" hidden></div>
+  <div id="dims"></div>
+  <details><summary>Most common local-government decision texts</summary><div id="ltexts"></div></details>
+  <details><summary>Event titles seen in the feeds (use these to check the stage matching)</summary><div id="titles"></div></details>
+  <footer id="foot"></footer>
+</main>
+
+<script>
+/* ---------- config ---------- */
+/* Folder holding latest.json and outcomes.json, created by fetch-data.js. You can also pass ?data=URL on the page address. */
+const DATA_BASE = new URLSearchParams(location.search).get("data") || "https://raw.githubusercontent.com/KarolinMartinson/rahvaalgatus-moju/main/data/";
+const QUARTERS = 8;
+/* Legal time limits for the final decision, in months. Change here if they differ. */
+const DEADLINE_MONTHS = {parliament: 6, local: 3};
+const PHASES = [["edit","Discussion"],["sign","Collecting signatures"],["parliament","In parliament"],["government","In government"],["done","Done"]];
+const DEC = {"draft-act-or-national-matter":"Draft act or national matter","forward":"Forwarded to an institution","forward-to-government":"Forwarded to the government","reject":"Rejected","return":"Returned to fix faults","solve-differently":"Solved another way"};
+const NOT_TAKEN = /ei võetud menetlusse/i;
+const $ = id => document.getElementById(id);
+const fmt = n => n == null ? "–" : Math.round(n).toLocaleString("en-GB");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const qLabel = d => `${d.getUTCFullYear()} Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
+const days = (a, b) => a && b ? (new Date(b) - new Date(a)) / 864e5 : null;
+const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const addMonths = (d, m) => { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + m); return x; };
+
+/* ---------- data ---------- */
+async function load() {
+  const get = f => fetch(DATA_BASE + f).then(r => { if (!r.ok) throw new Error(f + " returned " + r.status); return r.json(); });
+  const [main, out] = await Promise.all([get("latest.json"), get("outcomes.json")]);
+  return {...main, out, live: true};
+}
+function demo() {
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const t0 = new Date(), q0 = t0.getUTCFullYear() * 4 + Math.floor(t0.getUTCMonth() / 3);
+  const quarterStarts = Array.from({length: QUARTERS}, (_, i) => { const t = q0 - (QUARTERS - 1 - i); return new Date(Date.UTC(Math.floor(t / 4), (t % 4) * 3, 1)).toISOString().slice(0, 10); });
+  const dests = ["parliament","parliament","tallinn","tartu-linn","pärnu-linn","saaremaa-vald","rae-vald"];
+  const initiatives = Array.from({length: 150}, (_, i) => ({id: "d" + i, for: dests[Math.floor(rnd() * dests.length)], phase: PHASES[Math.floor(Math.pow(rnd(), 1.6) * 5)][0]}));
+  const counts = {}; PHASES.forEach(p => counts[p[0]] = initiatives.filter(x => x.phase === p[0]).length);
+  const decs = Object.keys(DEC), gtxt = ["Ei võetud menetlusse","Ei võetud menetlusse","Vastatud kirjalikult","Lahendatud muul viisil"];
+  const iso = v => v && v.toISOString();
+  const items = initiatives.filter(x => ["parliament","government","done"].includes(x.phase)).map(x => {
+    const par = x.for === "parliament", sent = new Date(new Date(quarterStarts[Math.floor(rnd() * QUARTERS)]).getTime() + rnd() * 80 * 864e5);
+    const acc = par && rnd() < .85 ? new Date(sent.getTime() + (1 + rnd() * 25) * 864e5) : null;
+    const end = rnd() < .7 ? new Date((acc || sent).getTime() + (20 + rnd() * 230) * 864e5) : null;
+    return {id: x.id, for: x.for, phase: x.phase, sentAt: iso(sent), acceptedAt: iso(acc),
+      parliamentFinishedAt: par ? iso(end) : null, parliamentDecision: par && end ? decs[Math.floor(rnd() * decs.length)] : null,
+      finishedGovernmentAt: par ? null : iso(end), governmentDecision: !par && end ? gtxt[Math.floor(rnd() * gtxt.length)] : null,
+      flags: {board: par && rnd() < .8, committee: par && rnd() < .6, plenary: par && rnd() < .3, nationalMatter: par && rnd() < .1}, t: ["Algatus saadeti Riigikokku"]};
+  });
+  return {stats: {initiativeCountsByPhase: counts, signatureCount: 48000}, initiatives, quarterStarts, signaturesSince: quarterStarts.map((_, k) => (QUARTERS - k) * 4500), out: {items}, live: false};
+}
+
+/* ---------- rendering helpers ---------- */
+const BADGE = {live: "Live from API", est: "Derived from API data"};
+const card = (st, q, body, src) => `<article class="ind ${st}"><header><h3>${q}</h3><span class="badge">${BADGE[st]}</span></header>${body}<p class="src">${src}</p></article>`;
+const hbars = (rows, unit = "") => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(r => `<div class="hb"><span>${esc(r[0])}</span><i style="width:${r[1] / mx * 100}%"></i><em>${fmt(r[1])}${unit}</em></div>`).join(""); };
+const vbars = rows => { const mx = Math.max(1, ...rows.map(r => r.value)); return `<div class="vb">${rows.map(r => `<div>${fmt(r.value)}<i style="height:${r.value / mx * 85}%"></i></div>`).join("")}</div><div class="vl">${rows.map(r => `<span>${r.label.replace(" ", "<br>")}</span>`).join("")}</div>`; };
+const dim = (name, hint, cards) => `<section class="dim"><h2>${name}</h2><p>${hint}</p><div class="grid">${cards.join("")}</div></section>`;
+const big = (v, label) => `<div class="big">${v == null ? "–" : fmt(v)}<small>${label}</small></div>`;
+
+function render(d) {
+  const items = d.out.items, c = d.stats.initiativeCountsByPhase || {}, starts = d.quarterStarts.map(s => new Date(s));
+  const total = PHASES.reduce((s, p) => s + (c[p[0]] || 0), 0);
+  const atLeast = PHASES.map((_, i) => PHASES.slice(i).reduce((s, p) => s + (c[p[0]] || 0), 0));
+  const sigs = starts.map((s, k) => ({label: qLabel(s), value: d.signaturesSince[k] - (d.signaturesSince[k + 1] || 0)}));
+  const subs = starts.map(s => ({label: qLabel(s), value: items.filter(x => x.sentAt && qLabel(new Date(x.sentAt)) === qLabel(s)).length}));
+  const par = items.filter(x => x.for === "parliament"), loc = items.filter(x => x.for && x.for !== "parliament");
+  const lf = loc.filter(x => x.finishedGovernmentAt);
+
+  const localSet = new Set(d.initiatives.map(x => x.for).filter(f => f && f !== "parliament"));
+  const byDest = {}; d.initiatives.forEach(x => { if (x.for) byDest[x.for] = (byDest[x.for] || 0) + 1; });
+  const topDest = Object.entries(byDest).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => [k === "parliament" ? "Riigikogu" : k.replace(/-(vald|linn)$/, ""), v]);
+
+  /* Whole proceedings: from being taken into proceedings to the end date, checked against the legal deadline. */
+  const NOW = new Date();
+  const track = (list, isPar) => { const r = {dur: [], onTime: 0, late: 0, over: 0, open: 0, skipped: 0};
+    list.forEach(x => { const s = isPar ? x.acceptedAt : x.sentAt, e = isPar ? x.parliamentFinishedAt : x.finishedGovernmentAt;
+      if (!s) { if (e) r.skipped++; return; }
+      const dl = addMonths(s, isPar ? DEADLINE_MONTHS.parliament : DEADLINE_MONTHS.local);
+      if (e) { const n = days(s, e); if (n < 0) return; r.dur.push(n); new Date(e) <= dl ? r.onTime++ : r.late++; }
+      else if (NOW > dl) r.over++; else r.open++; });
+    return r; };
+  const TP = track(par, true), TL = track(loc, false), all = [...TP.dur, ...TL.dur];
+  const bk = [["Up to 3 months", all.filter(v => v <= 92).length], ["3 to 6 months", all.filter(v => v > 92 && v <= 183).length], ["Over 6 months", all.filter(v => v > 183).length], ["Still open", TP.open + TP.over + TL.open + TL.over]];
+  const ot = t => pct(t.onTime, t.onTime + t.late + t.over);
+  const bigPct = (v, label) => `<div class="big">${v}%<small>${label}</small></div>`;
+  const fl = k => par.filter(x => x.flags && x.flags[k]).length;
+  const notTaken = lf.filter(x => NOT_TAKEN.test(x.governmentDecision || "")).length, other = lf.filter(x => x.governmentDecision && !NOT_TAKEN.test(x.governmentDecision)).length;
+
+  const U = [
+    card("live", "How many people use the system per quarter?", vbars(sigs), "Digital signatures per quarter, from signaturesSinceCount with the signedSince filter. A proxy for people: one person can sign several initiatives."),
+    card("est", "How many submissions are made per quarter?", vbars(subs), "Initiatives sent to parliament or a local government, by the date of the “sent” event in each initiative’s Atom feed.")];
+  const R = [
+    card("est", "How widely are initiatives spread across Estonia?", big(localSet.size, "of 79 local governments had an initiative") + hbars(topDest), "Geographic spread of initiatives by destination, not of where signers live.")];
+  const P = [
+    card("est", "How long do proceedings take?", big(median(TP.dur), `days, Riigikogu (${TP.dur.length} finished)`) + big(median(TL.dur), `days, local governments (${TL.dur.length} finished)`) + hbars(bk),
+      `Whole proceedings, not the first reply. Riigikogu: from “taken into proceedings” to “proceedings ended”. Local governments: from “sent to proceedings”, because the platform does not show the date the local government received it. ${TP.skipped} Riigikogu initiatives that ended without being taken into proceedings are left out.`),
+    card("est", "Are final decisions made within the legal time limit?", bigPct(ot(TP), `of Riigikogu proceedings within ${DEADLINE_MONTHS.parliament} months`) + bigPct(ot(TL), `of local proceedings within ${DEADLINE_MONTHS.local} months`)
+      + hbars([["Riigikogu on time", TP.onTime], ["Riigikogu late", TP.late], ["Riigikogu open, overdue", TP.over], ["Local on time", TL.onTime], ["Local late", TL.late], ["Local open, overdue", TL.over]]),
+      "Share = on time ÷ (on time + late + open past the deadline). Proceedings still running within their limit are not counted yet. The platform’s own text describes shorter limits for the decision to take an initiative into proceedings, so confirm which limit applies before publishing. Edit DEADLINE_MONTHS in the code to change them.")];
+  const O = [
+    card("live", "What proportion of initiatives progress to each phase?", big(total, `initiatives, ${fmt(d.stats.signatureCount)} signatures`) + hbars(PHASES.map((p, i) => [p[1], atLeast[i]])),
+      "Initiatives that reached at least each phase, from /statistics. Those whose signing period expired short of the threshold still count as “collecting signatures”."),
+    card("est", "Which parliamentary stages do they reach?", hbars([["Sent to Riigikogu", par.length], ["Board meeting", fl("board")], ["Committee discussion", fl("committee")], ["Plenary debate", fl("plenary")], ["National-matter debate", fl("nationalMatter")]]),
+      "Initiatives sent to the Riigikogu with a matching event in their feed. Later steps (bill, law) are not tracked on the platform."),
+    card("est", "What did the Riigikogu decide?", hbars([...Object.entries(DEC).map(([k, l]) => [l, par.filter(x => x.parliamentDecision === k).length]), ["Decision not recognised", par.filter(x => x.parliamentFinishedAt && !x.parliamentDecision).length]]),
+      "Decision codes recovered from the decision sentence in each finished initiative’s feed."),
+    card("est", "What did local governments decide?", hbars([["Not taken into proceedings", notTaken], ["Other decision recorded", other], ["No decision text", lf.length - notTaken - other]]),
+      "Free-text decisions entered when proceedings ended. “Not taken into proceedings” is matched by the phrase “ei võetud menetlusse”; see the list of texts below.")];
+  $("dims").innerHTML = dim("Usage", "How many people sign, and how many initiatives are submitted.", U) + dim("Representation", "How widely initiatives are spread across Estonia.", R)
+    + dim("Process and experience", "How long proceedings take and whether the legal time limits are met.", P) + dim("Outcomes and impact", "How far initiatives get and what changes as a result.", O);
+
+  const tally = a => Object.entries(a.reduce((m, x) => (m[x] = (m[x] || 0) + 1, m), {})).sort((x, y) => y[1] - x[1]).slice(0, 12);
+  $("ltexts").innerHTML = hbars(tally(lf.map(x => (x.governmentDecision || "(no text)").toLowerCase().slice(0, 60)))) || "No data yet.";
+  $("titles").innerHTML = hbars(tally(items.flatMap(x => x.t || [])));
+  $("foot").textContent = d.live ? "Source: Rahvaalgatus public API and initiative Atom feeds (rahvaalgatus.ee). Statistics exclude external initiatives sent to parliament by other means. The data shows what happened, not whether an initiative caused a policy change."
+    : "Sample data for layout testing only.";
+  if (!d.live) { $("banner").hidden = false; $("banner").textContent = "Showing generated sample data because the published data could not be loaded. Set DATA_BASE in this file, or add ?data=https://…/data/ to the page address."; }
+}
+
+/* ---------- start + iframe auto-height ---------- */
+load().catch(e => { console.warn(e); return demo(); }).then(d => {
+  render(d);
+  const post = () => parent !== window && parent.postMessage({type: "rv-dashboard-height", height: document.documentElement.scrollHeight}, "*");
+  post(); new ResizeObserver(post).observe(document.body);
+});
+</script>
+</body>
+</html>
